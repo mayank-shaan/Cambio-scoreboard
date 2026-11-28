@@ -37,21 +37,42 @@ echo DEV_LOGIN=1 > .dev.vars
 npm run build && npx wrangler pages dev dist   # http://localhost:8788
 ```
 
-## One-time setup for sync
-1. **Database:** run `npx wrangler login`, then `npx wrangler d1 create cambio`. Paste the printed `database_id` into `wrangler.toml`.
-2. **Create the tables:** `npx wrangler d1 migrations apply cambio --remote`
-3. **Google sign-in:** in Google Cloud Console → APIs & Services → Credentials, create an *OAuth client ID* of type *Web application*.
-   Under *Authorized JavaScript origins*, add `https://<your-project>.pages.dev` (plus any custom domain, and `http://localhost:8788` for local testing).
-   Put the client ID in `GOOGLE_CLIENT_ID` in `wrangler.toml`. It isn't a secret.
-4. Commit and push. Cloudflare Pages reads `wrangler.toml` for the database binding and variables.
+## Production
+Live at **https://cambio.bymsd.com** (also https://cambio-scoreboard.pages.dev).
+Cloudflare account: *MSD Tech*. Pages project `cambio-scoreboard`, D1 database `cambio`, custom domain via a proxied
+`cambio` CNAME in the bymsd.com zone. Google OAuth client origins: the two URLs above plus `http://localhost:8788`.
+Privacy policy: `/privacy` (needed by Google's consent screen).
 
 Never set `DEV_LOGIN` in production.
 
-## Deploy to Cloudflare Pages
-Dashboard → Workers & Pages → Create → Pages → connect this repo:
-- Build command: `npm run build`
-- Output directory: `dist`
+### Deploying
+Every push to `claude/cambio-scoreboard-app-cfewvd` runs `.github/workflows/deploy.yml`: tests, build, D1 migrations,
+then a production deploy. It needs two repository secrets:
+- `CLOUDFLARE_API_TOKEN`: a token with *Account → Cloudflare Pages → Edit* and *Account → D1 → Edit*.
+- `CLOUDFLARE_ACCOUNT_ID`: `ea32de48360f726ad07ff2037787b528`.
 
-Or deploy from the CLI: `npx wrangler pages deploy dist --project-name cambio-scoreboard`.
+Manual deploy from your machine (your wrangler login sees two accounts, so the account id is required):
+```
+npm run build
+export CLOUDFLARE_ACCOUNT_ID=ea32de48360f726ad07ff2037787b528
+npx wrangler d1 migrations apply cambio --remote   # only when migrations/ changed
+npx wrangler pages deploy dist --project-name cambio-scoreboard --branch main
+```
+
+### Deleting someone's account
+The privacy policy promises deletion on request:
+```
+./scripts/delete-account.sh someone@example.com          # dry run
+./scripts/delete-account.sh someone@example.com --apply
+```
+Their sessions and account are removed and their player record is renamed "Deleted player"; games stay so
+other players' scores still add up.
+
+### Setting it up from scratch
+1. `npx wrangler d1 create cambio`, put the `database_id` in `wrangler.toml`, then `npx wrangler d1 migrations apply cambio --remote`.
+2. `npx wrangler pages project create cambio-scoreboard --production-branch main`, then deploy as above.
+3. Google Cloud Console → Google Auth Platform: External audience, Branding (home page, privacy policy link,
+   authorized domain), publish the app, and create a *Web application* client with the origins above.
+   Put the client ID in `GOOGLE_CLIENT_ID` in `wrangler.toml`. It isn't a secret.
 
 On your phone, open the site and choose "Add to Home Screen" (or "Install app") to install it.

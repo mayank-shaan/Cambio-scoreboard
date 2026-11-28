@@ -306,6 +306,9 @@ function GameView({ data, update, game, nav, back }: { data: Data; update: Updat
 function EditGame({ update, game, onClose, onDelete }: { update: Update; game: Game; onClose: () => void; onDelete: () => void }) {
   const [name, setName] = useState(game.name);
   const [mult, setMult] = useState(String(game.multiplier));
+  const { me } = useStore();
+  // Local games and games not yet synced have no creator yet; they belong to this phone's user.
+  const canDelete = !me || !game.createdBy || game.createdBy === me.id;
   return (
     <Modal title="Game settings" onClose={onClose}>
       <label>Name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
@@ -313,9 +316,11 @@ function EditGame({ update, game, onClose, onDelete }: { update: Update; game: G
       <p className="muted">Existing rounds keep the multiplier they were played with.</p>
       <button className="primary block" disabled={!(Number(mult) > 0)} onClick={() => {
         updateGame(update, game.id, (g) => ({ ...g, name: name.trim() || g.name, multiplier: Number(mult) })); onClose(); }}>Save</button>
-      <button className="ghost block danger" onClick={() => {
-        if (confirm(`Delete "${game.name}" and all its rounds?`)) {
-          update((d) => ({ ...d, games: d.games.filter((g) => g.id !== game.id) })); onDelete(); } }}>Delete game</button>
+      {canDelete ? (
+        <button className="ghost block danger" onClick={() => {
+          if (confirm(`Delete "${game.name}" and all its rounds?`)) {
+            update((d) => ({ ...d, games: d.games.filter((g) => g.id !== game.id) })); onDelete(); } }}>Delete game</button>
+      ) : <p className="muted">Only the person who created this game can delete it.</p>}
     </Modal>
   );
 }

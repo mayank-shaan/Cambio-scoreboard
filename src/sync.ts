@@ -62,7 +62,7 @@ export function merge(d: Data, res: Pick<SyncResponse, "players" | "games" | "ro
     if (g.deleted) { games.delete(g.id); continue; }
     const cur = games.get(g.id);
     games.set(g.id, { id: g.id, name: g.name, multiplier: g.multiplier, playerIds: g.playerIds, inactiveIds: g.inactiveIds,
-      createdAt: g.createdAt, updatedAt: Math.max(cur?.updatedAt ?? 0, g.updatedAt ?? 0),
+      createdAt: g.createdAt, createdBy: g.createdBy, updatedAt: Math.max(cur?.updatedAt ?? 0, g.updatedAt ?? 0),
       rounds: cur?.rounds ?? [], settlements: cur?.settlements ?? [] });
   }
   const upsertChild = <T extends { id: string }>(list: T[], item: T | null, id: string) => {

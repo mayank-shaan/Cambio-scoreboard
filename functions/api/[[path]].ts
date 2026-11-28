@@ -18,6 +18,25 @@ const uid = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 const normEmail = (e: string) => e.trim().toLowerCase();
 const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
+/* ---------------- Input validation ---------------- */
+
+const MAX_PLAYERS = 50;
+const isId = (x: unknown): x is string => typeof x === "string" && /^[\w-]{1,64}$/.test(x);
+const isNum = (x: unknown, min: number, max: number): x is number => typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
+const isIdList = (x: unknown, min = 0): x is string[] => Array.isArray(x) && x.length >= min && x.length <= MAX_PLAYERS && x.every(isId);
+const cleanName = (x: unknown, max: number) => {
+  if (typeof x !== "string" || !x.trim()) throw new Error("Name required");
+  return x.trim().slice(0, max);
+};
+const check = (ok: boolean, message: string) => { if (!ok) throw new Error(message); };
+/** Timestamps must be plausible: after 2020 and not more than a day in the future. */
+const isTime = (x: unknown) => isNum(x, 1577836800000, Date.now() + 86400_000);
+
+async function gamePlayers(db: D1Database, gameId: string) {
+  const g = await db.prepare("SELECT player_ids FROM games WHERE id = ?").bind(gameId).first<{ player_ids: string }>();
+  return new Set<string>(g ? JSON.parse(g.player_ids) : []);
+}
+
 /* ---------------- Google ID token verification ---------------- */
 
 let jwks: { keys: (JsonWebKey & { kid: string })[]; exp: number } | null = null;
@@ -72,6 +91,7 @@ async function signIn(env: Env, profile: { email: string; name: string; picture?
     await db.prepare("UPDATE players SET user_id = ?, updated_at = ? WHERE id = ?").bind(user.id, now, player.id).run();
   }
   const token = uid() + uid();
+  await db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now).run();
   await db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
     .bind(token, user.id, now + SESSION_DAYS * 86400_000).run();
   const cookie = `sid=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
@@ -157,6 +177,7 @@ async function applyOps(env: Env, me: string, ops: Op[]) {
   for (const o of ops) {
     const now = Date.now();
     try {
+      check(!!o && typeof o === "object" && !!o.row && isId(o.row.id) && (o.op === "upsert" || o.op === "delete"), "Malformed op");
       if (o.kind === "player") {
         const existing = await db.prepare("SELECT * FROM players WHERE id = ?").bind(o.row.id).first<Row>();
         if (o.op === "delete") {
@@ -168,28 +189,35 @@ async function applyOps(env: Env, me: string, ops: Op[]) {
         } else if (!existing) {
           // Name-only players. Players with an email are created through POST /api/players.
           await db.prepare("INSERT INTO players (id, name, created_by, updated_at) VALUES (?, ?, ?, ?)")
-            .bind(o.row.id, String(o.row.name).slice(0, 60), me, now).run();
-        } else if (existing.name !== o.row.name) {
+            .bind(o.row.id, cleanName(o.row.name, 60), me, now).run();
+        } else if (existing.name !== cleanName(o.row.name, 60)) {
           const mine = existing.created_by === me || existing.user_id === me || await db.prepare(
             `SELECT 1 FROM game_members WHERE player_id = ?2 AND game_id IN (${VISIBLE_GAMES})`).bind(me, o.row.id).first();
           if (!mine) throw new Error("No access to player");
-          await db.prepare("UPDATE players SET name = ?, updated_at = ? WHERE id = ?").bind(String(o.row.name).slice(0, 60), now, o.row.id).run();
+          await db.prepare("UPDATE players SET name = ?, updated_at = ? WHERE id = ?").bind(cleanName(o.row.name, 60), now, o.row.id).run();
         }
       } else if (o.kind === "game") {
         const g = o.row;
         const existing = await db.prepare("SELECT created_by FROM games WHERE id = ?").bind(g.id).first<Row>();
         if (existing && !(await canAccessGame(env, me, g.id))) throw new Error("No access to game");
         if (o.op === "delete") {
-          if (existing) await db.prepare("UPDATE games SET deleted = 1, updated_at = ? WHERE id = ?").bind(now, g.id).run();
+          if (!existing) continue;
+          check(existing.created_by === me, "Only the person who created the game can delete it");
+          await db.prepare("UPDATE games SET deleted = 1, updated_at = ? WHERE id = ?").bind(now, g.id).run();
           continue;
         }
+        check(isNum(g.multiplier, 0.01, 100000), "Bad multiplier");
+        check(isIdList(g.playerIds) && isIdList(g.inactiveIds), "Bad player list");
+        check(isTime(g.createdAt), "Bad date");
         const ids = [...new Set(g.playerIds)];
+        const inactive = [...new Set(g.inactiveIds)].filter((x) => ids.includes(x));
+        const name = cleanName(g.name, 80);
         await db.batch([
           existing
             ? db.prepare("UPDATE games SET name = ?, multiplier = ?, player_ids = ?, inactive_ids = ?, updated_at = ? WHERE id = ?")
-                .bind(g.name, g.multiplier, JSON.stringify(ids), JSON.stringify(g.inactiveIds), now, g.id)
+                .bind(name, g.multiplier, JSON.stringify(ids), JSON.stringify(inactive), now, g.id)
             : db.prepare("INSERT INTO games (id, name, multiplier, player_ids, inactive_ids, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-                .bind(g.id, g.name, g.multiplier, JSON.stringify(ids), JSON.stringify(g.inactiveIds), me, g.createdAt, now),
+                .bind(g.id, name, g.multiplier, JSON.stringify(ids), JSON.stringify(inactive), me, g.createdAt, now),
           db.prepare("DELETE FROM game_members WHERE game_id = ?").bind(g.id),
           ...ids.map((pid) => db.prepare("INSERT OR IGNORE INTO game_members (game_id, player_id) VALUES (?, ?)").bind(g.id, pid)),
         ]);
@@ -197,17 +225,26 @@ async function applyOps(env: Env, me: string, ops: Op[]) {
         const r = o.row;
         const owner = await db.prepare(`SELECT game_id FROM ${o.kind === "round" ? "rounds" : "settlements"} WHERE id = ?`).bind(r.id).first<Row>();
         const gameId = (owner?.game_id as string) ?? r.gameId;
+        check(isId(gameId), "Malformed op");
         if (!(await canAccessGame(env, me, gameId))) throw new Error("No access to game");
         if (o.op === "delete") {
           await db.prepare(`UPDATE ${o.kind === "round" ? "rounds" : "settlements"} SET deleted = 1, updated_at = ? WHERE id = ?`).bind(now, r.id).run();
         } else if (o.kind === "round") {
           const x = o.row;
+          check(isTime(x.at) && isNum(x.diff, 0, 10000) && isNum(x.multiplier, 0.01, 100000), "Bad round");
+          check(isIdList(x.winners, 1) && isIdList(x.losers, 1) && !x.winners.some((w) => x.losers.includes(w)), "Bad winners or losers");
+          const inGame = await gamePlayers(db, gameId);
+          check([...x.winners, ...x.losers].every((p) => inGame.has(p)), "Player not in game");
           await db.prepare(`INSERT INTO rounds (id, game_id, at, winners, losers, diff, multiplier, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET at = excluded.at, winners = excluded.winners, losers = excluded.losers, diff = excluded.diff,
             multiplier = excluded.multiplier, deleted = 0, updated_at = excluded.updated_at`)
             .bind(x.id, gameId, x.at, JSON.stringify(x.winners), JSON.stringify(x.losers), x.diff, x.multiplier, me, now).run();
         } else {
           const x = o.row;
+          check(isTime(x.at) && isNum(x.amount, 0.01, 10_000_000), "Bad payment");
+          check(isId(x.from) && isId(x.to) && x.from !== x.to, "Bad payment players");
+          const inGame = await gamePlayers(db, gameId);
+          check(inGame.has(x.from) && inGame.has(x.to), "Player not in game");
           await db.prepare(`INSERT INTO settlements (id, game_id, at, from_id, to_id, amount, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET at = excluded.at, from_id = excluded.from_id, to_id = excluded.to_id, amount = excluded.amount,
             deleted = 0, updated_at = excluded.updated_at`)

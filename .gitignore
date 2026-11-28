@@ -3,3 +3,5 @@ dist
 dev-dist
 .dev.vars
 .wrangler
+tsconfig.tsbuildinfo
+*.tsbuildinfo

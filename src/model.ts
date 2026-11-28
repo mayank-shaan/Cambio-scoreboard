@@ -39,6 +39,8 @@ export interface Game {
   inactiveIds: ID[];
   rounds: Round[];
   settlements: Settlement[];
+  /** Account id of whoever created the game (synced games only). Only they can delete it. */
+  createdBy?: ID;
 }
 
 export interface Data {
