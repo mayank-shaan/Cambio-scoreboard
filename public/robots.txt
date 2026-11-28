@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://cambio.bymsd.com/sitemap.xml

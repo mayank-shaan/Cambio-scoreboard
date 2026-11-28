@@ -194,6 +194,7 @@ async function applyOps(env: Env, me: string, ops: Op[]) {
           const mine = existing.created_by === me || existing.user_id === me || await db.prepare(
             `SELECT 1 FROM game_members WHERE player_id = ?2 AND game_id IN (${VISIBLE_GAMES})`).bind(me, o.row.id).first();
           if (!mine) throw new Error("No access to player");
+          check(!existing.user_id || existing.user_id === me, "Only that player can change their own name");
           await db.prepare("UPDATE players SET name = ?, updated_at = ? WHERE id = ?").bind(cleanName(o.row.name, 60), now, o.row.id).run();
         }
       } else if (o.kind === "game") {

@@ -9,14 +9,15 @@ export default defineConfig({
       registerType: "autoUpdate",
       workbox: {
         navigateFallbackDenylist: [/^\/api\//, /^\/privacy/],
+        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
       },
       includeAssets: ["icon.svg", "icon-192.png", "icon-512.png"],
       manifest: {
         name: "Cambio Scoreboard",
         short_name: "Cambio",
         description: "Scoreboard and money trail for Cambio card nights",
-        theme_color: "#0f3d2e",
-        background_color: "#f6f4ee",
+        theme_color: "#082419",
+        background_color: "#0d3528",
         display: "standalone",
         start_url: "/",
         icons: [
