@@ -76,3 +76,19 @@ thead th { color: var(--muted); font-weight: 500; font-size: 12px; }
 .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; margin-top: 8px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
 .summary { white-space: pre-wrap; background: var(--bg); padding: 10px; border-radius: 10px; font: 13px/1.5 ui-monospace, monospace; }
+.account-btn { position: relative; display: flex; align-items: center; justify-content: center; min-width: 36px; height: 36px; padding: 0 10px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--brand-ink) 40%, transparent); background: none; color: var(--brand-ink); font-weight: 600; cursor: pointer; }
+.account-btn img { width: 34px; height: 34px; border-radius: 50%; margin: 0 -10px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #999; }
+.account-btn .dot { position: absolute; right: -2px; bottom: -2px; border: 2px solid var(--brand); }
+.dot.synced { background: #2ecc71; } .dot.syncing { background: #f1c40f; } .dot.offline { background: #95a5a6; } .dot.error { background: #e74c3c; }
+.inline-dot { vertical-align: middle; }
+.link { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+td .link { text-decoration: underline dotted; text-underline-offset: 3px; }
+.ghost.on { background: var(--brand); color: var(--brand-ink); border-color: transparent; }
+.me-card { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; }
+.me-card img, .avatar { width: 52px; height: 52px; border-radius: 50%; }
+.avatar { display: flex; align-items: center; justify-content: center; background: var(--brand); color: var(--brand-ink); font-size: 22px; font-weight: 700; }
+.me-card .pill { margin-left: 8px; }
+.row-card .pill { margin-left: 8px; }
+.gbtn { display: flex; justify-content: center; margin: 16px 0; min-height: 44px; }
+.score { cursor: pointer; }

@@ -3,6 +3,9 @@ export type ID = string;
 export interface Player {
   id: ID;
   name: string;
+  /** Set for players added by email; they can sign in and see their games. */
+  email?: string | null;
+  userId?: string | null;
 }
 
 export interface Round {

@@ -1,0 +1,14 @@
+name = "cambio-scoreboard"
+compatibility_date = "2024-09-23"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cambio"
+# Replace with the id printed by `npx wrangler d1 create cambio`
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Your Google OAuth "Web application" client ID
+GOOGLE_CLIENT_ID = ""
