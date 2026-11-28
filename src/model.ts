@@ -254,11 +254,23 @@ export function encodeExport(e: GameExport): string {
 
 export function decodeExport(text: string): GameExport {
   const t = text.trim();
+  // The code may arrive with chat text around it, or wrapped across lines.
+  const tight = /CAMBIO1:([A-Za-z0-9+/=]+)/.exec(t)?.[1];
+  const loose = /CAMBIO1:([A-Za-z0-9+/=\s]+)/.exec(t)?.[1]?.replace(/\s/g, "");
+  const fromCode = (c: string) => {
+    const bin = atob(c);
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)))) as unknown;
+  };
   let json: unknown;
-  if (t.startsWith("CAMBIO1:")) {
-    const bin = atob(t.slice(8).replace(/\s/g, ""));
-    json = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
-  } else json = JSON.parse(t);
-  if (!isGameExport(json)) throw new Error("Not a Cambio game export");
+  try {
+    if (tight) { try { json = fromCode(tight); } catch { json = fromCode(loose!); } }
+    else json = JSON.parse(t);
+  } catch {
+    if (tight) throw new Error("This game code is incomplete. Copy the whole code again, from CAMBIO1: to the end.");
+    if (/cambio/i.test(t) && /standings|to settle/i.test(t))
+      throw new Error("That's the WhatsApp summary, which is only for reading. Ask for the game code (Share → Copy game code) or the game file instead.");
+    throw new Error("Couldn't read that. Paste a game code (it starts with CAMBIO1:) or choose a game file.");
+  }
+  if (!isGameExport(json)) throw new Error("That isn't a Cambio game. Paste a game code (it starts with CAMBIO1:) or choose a game file.");
   return json;
 }

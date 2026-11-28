@@ -45,3 +45,17 @@ describe("settling", () => {
     expect(res.data.games[0].rounds[0].winners).toEqual(["x"]);
   });
 });
+
+describe("decodeExport errors", () => {
+  it("explains the WhatsApp summary isn't importable", () => {
+    expect(() => decodeExport("🃏 *Cambio – x*\n*Standings*\n1. A: +₹30")).toThrow(/WhatsApp summary/);
+  });
+  it("finds a code inside surrounding chat text", () => {
+    const g = { id: "g", name: "g", createdAt: 0, updatedAt: 0, multiplier: 10, playerIds: [], inactiveIds: [], rounds: [], settlements: [] };
+    const code = encodeExport(exportGame({ version: 1, players: [], games: [g] }, g));
+    expect(decodeExport("here you go:\n" + code + "\nthanks").game.id).toBe("g");
+  });
+  it("flags a truncated code", () => {
+    expect(() => decodeExport("CAMBIO1:eyJr")).toThrow(/incomplete/);
+  });
+});
