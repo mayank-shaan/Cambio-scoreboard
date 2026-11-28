@@ -102,7 +102,12 @@ async function api<T>(path: string, init?: RequestInit & { body?: string }): Pro
 
 export const Api = {
   config: () => api<{ googleClientId: string | null; devLogin: boolean }>("config"),
-  me: () => api<Me>("me"),
+  me: async () => {
+    const me = await api<Me>("me");
+    // Without the API (e.g. a static preview) the page itself comes back: not an account.
+    if (!me || typeof me.id !== "string" || typeof me.name !== "string") throw new ApiError(404, "No sync server");
+    return me;
+  },
   google: (credential: string) => api<Me>("auth/google", { method: "POST", body: JSON.stringify({ credential }) }),
   dev: (email: string, name?: string) => api<Me>("auth/dev", { method: "POST", body: JSON.stringify({ email, name }) }),
   logout: () => api<{ ok: true }>("auth/logout", { method: "POST" }),

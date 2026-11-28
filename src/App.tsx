@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useStore, update as storeUpdate, signIn, signOut, resync, applyRemotePlayer, State } from "./store";
 import { Api } from "./sync";
+import { useInstallMode, promptInstall, installSnoozed, snoozeInstall, shareApp, InstallMode } from "./install";
 import {
   Data, Game, ID, Player, Round, Settlement, uid, inr, r2, roundNet, roundAmount, roundTransfers, outstanding, simplify,
   playerStats, headToHead, cumulative, exportGame, encodeExport, decodeExport, importGame, gameNet,
@@ -72,7 +73,64 @@ export default function App() {
   if (view.name === "player" && !missing) screen = <PlayerProfile st={st} id={view.id} nav={nav} back={goBack} />;
   else if (game) screen = <GameView data={data} update={update} game={game} nav={nav} back={goBack} />;
   else screen = <Home st={st} update={update} nav={nav} />;
-  return <><a className="skip" href="#main">Skip to content</a>{screen}</>;
+  return <><a className="skip" href="#main">Skip to content</a>{screen}<InstallPrompt /></>;
+}
+
+/** Offers to install the app a moment after it's opened in a browser (once a week at most). */
+function InstallPrompt() {
+  const mode = useInstallMode();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!mode || installSnoozed()) return;
+    const t = setTimeout(() => setOpen(true), 2500);
+    return () => clearTimeout(t);
+  }, [mode]);
+  if (!open || !mode) return null;
+  const close = () => { snoozeInstall(); setOpen(false); };
+  return (
+    <Modal title="Install Cambio" onClose={close}>
+      <InstallBody mode={mode} onDone={() => setOpen(false)} />
+      <button className="ghost block" onClick={close}>Not now</button>
+    </Modal>
+  );
+}
+
+function InstallBody({ mode, onDone }: { mode: InstallMode; onDone?: () => void }) {
+  if (mode === "ios") return (
+    <>
+      <p>Add Cambio to your home screen to open it like an app, full screen and offline.</p>
+      <ol className="steps">
+        <li>Tap the <b>Share</b> button <span aria-hidden="true">⎋</span> in Safari's toolbar.</li>
+        <li>Scroll and tap <b>Add to Home Screen</b>.</li>
+        <li>Tap <b>Add</b>.</li>
+      </ol>
+    </>
+  );
+  return (
+    <>
+      <p>Install Cambio on this phone to open it from your home screen, full screen and offline.</p>
+      <button className="primary block" onClick={async () => { await promptInstall(); onDone?.(); }}><Roll>Install app</Roll></button>
+    </>
+  );
+}
+
+/** Share-the-app link, plus an install button when this browser can install. */
+function ShareAppButtons() {
+  const mode = useInstallMode();
+  const [msg, setMsg] = useState("");
+  const [showIos, setShowIos] = useState(false);
+  return (
+    <div className="share-app">
+      <button className="primary block" onClick={async () => {
+        const r = await shareApp();
+        setMsg(r === "copied" ? "Link copied. Paste it in a chat." : r === "failed" ? `Share this link: ${location.origin}` : "");
+      }}><Roll>Share the app</Roll></button>
+      {mode === "prompt" && <button className="ghost block" onClick={() => void promptInstall()}>Install on this phone</button>}
+      {mode === "ios" && <button className="ghost block" onClick={() => setShowIos(!showIos)}>Install on this phone</button>}
+      {showIos && <InstallBody mode="ios" />}
+      {msg && <p className="muted center" role="status">{msg}</p>}
+    </div>
+  );
 }
 
 /** Screen changes flap like a rate board (View Transitions), or swap instantly. */
@@ -840,6 +898,7 @@ function AccountModal({ st, onClose }: { st: State; onClose: () => void }) {
         {st.me.picture && <img src={st.me.picture} alt="" referrerPolicy="no-referrer" />}
         <div><strong>{st.me.name}</strong><div className="muted">{st.me.email}</div></div>
       </div>
+      <ShareAppButtons />
       <MyName st={st} />
       <div className="card">
         <div className="between"><span>Status</span><b><i className={"dot inline-dot " + st.status} /> {STATUS_TEXT[st.status]}</b></div>
@@ -856,6 +915,7 @@ function AccountModal({ st, onClose }: { st: State; onClose: () => void }) {
     <Modal title="Sign in" onClose={onClose}>
       <p>Sign in with Google to sync your games across phones and share them live with friends.</p>
       <p className="muted">Without signing in, everything stays on this phone (you can still share games as files).</p>
+      <ShareAppButtons />
       {cfg === null && <p className="muted center">Loading…</p>}
       {cfg === "none" && <p className="neg">Sync isn't available on this server.</p>}
       {cfg && cfg !== "none" && !cfg.googleClientId && !cfg.devLogin && <p className="neg">Google sign-in isn't configured yet.</p>}
@@ -927,6 +987,7 @@ function PlayerProfile({ st, id, nav, back }: { st: State; id: ID; nav: Nav; bac
           <div><strong>{p.name}</strong>{st.me?.playerId === id && <span className="pill ok">you</span>}
             <div className="muted">{p.email ? `${p.email}${p.userId ? " · signed up" : " · not signed up yet"}` : "No email linked"}</div></div>
         </div>
+        {st.me?.playerId === id && <ShareAppButtons />}
         <div className="tiles">
           <div className="tile"><span>Lifetime net</span><b className={sign(s.net)}><Flap text={signed(s.net)} /></b></div>
           <div className="tile"><span>Games</span><b>{games.length}</b></div>

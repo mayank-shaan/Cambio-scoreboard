@@ -399,3 +399,8 @@ main > div > p.muted, main > p.muted { margin: 8px 0; }
   :is(.primary, .fab):hover .roll > span, :is(.primary, .fab):focus-visible .roll > span { translate: none; }
   @media (hover: hover) { .primary:not(:disabled):hover, .fab:hover { text-decoration: underline; text-underline-offset: 0.2em; } }
 }
+.steps { margin: 8px 0 4px; padding-left: 22px; }
+.steps li { margin: 6px 0; }
+.share-app { margin: 0 0 14px; }
+.share-app .block:first-child { margin-top: 0; }
+.share-app.secondary { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); }
