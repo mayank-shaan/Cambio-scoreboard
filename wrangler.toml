@@ -5,10 +5,9 @@ pages_build_output_dir = "dist"
 [[d1_databases]]
 binding = "DB"
 database_name = "cambio"
-# Replace with the id printed by `npx wrangler d1 create cambio`
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "699166bf-3711-42d4-8697-da8b0348d9ed"
 migrations_dir = "migrations"
 
 [vars]
 # Your Google OAuth "Web application" client ID
-GOOGLE_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = "809384224275-eum7qtsbn85cvbbq8j0tvdhtaukode01.apps.googleusercontent.com"
