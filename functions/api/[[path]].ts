@@ -215,7 +215,7 @@ async function applyOps(env: Env, me: string, ops: Op[]) {
         const name = cleanName(g.name, 80);
         await db.batch([
           existing
-            ? db.prepare("UPDATE games SET name = ?, multiplier = ?, player_ids = ?, inactive_ids = ?, updated_at = ? WHERE id = ?")
+            ? db.prepare("UPDATE games SET name = ?, multiplier = ?, player_ids = ?, inactive_ids = ?, deleted = 0, updated_at = ? WHERE id = ?")
                 .bind(name, g.multiplier, JSON.stringify(ids), JSON.stringify(inactive), now, g.id)
             : db.prepare("INSERT INTO games (id, name, multiplier, player_ids, inactive_ids, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
                 .bind(g.id, name, g.multiplier, JSON.stringify(ids), JSON.stringify(inactive), me, g.createdAt, now),
