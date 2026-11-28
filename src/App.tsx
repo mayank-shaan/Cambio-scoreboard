@@ -115,13 +115,13 @@ function InstallBody({ mode, onDone }: { mode: InstallMode; onDone?: () => void 
 }
 
 /** Share-the-app link, plus an install button when this browser can install. */
-function ShareAppButtons() {
+function ShareAppButtons({ secondary }: { secondary?: boolean }) {
   const mode = useInstallMode();
   const [msg, setMsg] = useState("");
   const [showIos, setShowIos] = useState(false);
   return (
-    <div className="share-app">
-      <button className="primary block" onClick={async () => {
+    <div className={"share-app" + (secondary ? " secondary" : "")}>
+      <button className={(secondary ? "ghost" : "primary") + " block"} onClick={async () => {
         const r = await shareApp();
         setMsg(r === "copied" ? "Link copied. Paste it in a chat." : r === "failed" ? `Share this link: ${location.origin}` : "");
       }}><Roll>Share the app</Roll></button>
@@ -915,7 +915,6 @@ function AccountModal({ st, onClose }: { st: State; onClose: () => void }) {
     <Modal title="Sign in" onClose={onClose}>
       <p>Sign in with Google to sync your games across phones and share them live with friends.</p>
       <p className="muted">Without signing in, everything stays on this phone (you can still share games as files).</p>
-      <ShareAppButtons />
       {cfg === null && <p className="muted center">Loading…</p>}
       {cfg === "none" && <p className="neg">Sync isn't available on this server.</p>}
       {cfg && cfg !== "none" && !cfg.googleClientId && !cfg.devLogin && <p className="neg">Google sign-in isn't configured yet.</p>}
@@ -927,6 +926,7 @@ function AccountModal({ st, onClose }: { st: State; onClose: () => void }) {
           <button className="ghost">Dev sign in</button>
         </form>)}
       {err && <p className="neg">{err}</p>}
+      <ShareAppButtons secondary />
     </Modal>
   );
 }
