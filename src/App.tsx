@@ -8,25 +8,69 @@ import {
 } from "./model";
 
 type Update = (fn: (d: Data) => Data) => void;
-type View = { name: "home" } | { name: "game"; id: ID } | { name: "player"; id: ID; from: View };
+type View = { name: "home" } | { name: "game"; id: ID } | { name: "player"; id: ID };
 type Nav = { openGame: (id: ID) => void; openPlayer: (id: ID) => void };
+
+/*
+ * Navigation lives in the browser history, so the phone's back button walks back
+ * through screens (and closes open sheets) instead of leaving the app.
+ * Each screen is a history entry { view }; an open sheet adds an entry { view, modal }.
+ */
+type HistState = { view?: View; modal?: string } | null;
+const HOME: View = { name: "home" };
+const histState = () => history.state as HistState;
+const sameView = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b);
+/** True while a back step we started is in flight (cleared by the next popstate). */
+let navPending = false;
+const navBack = (steps = 1) => { navPending = true; history.go(-steps); };
+const goBack = () => navBack(1);
+const isMissing = (d: Data, v: View) =>
+  (v.name === "game" && !d.games.some((g) => g.id === v.id)) || (v.name === "player" && !d.players.some((p) => p.id === v.id));
 
 export default function App() {
   const st = useStore();
   const data = st.data;
   const update = storeUpdate;
-  const [view, setRawView] = useState<View>({ name: "home" });
-  if (!st.ready) return <div className="app"><p className="empty">Loading…</p></div>;
-  const setView = (next: View | ((v: View) => View)) => changeView(() => { setRawView(next); window.scrollTo(0, 0); });
-  const nav: Nav = {
-    openGame: (id) => setView({ name: "game", id }),
-    openPlayer: (id) => setView((v) => ({ name: "player", id, from: v })),
-  };
+  const [view, setRawView] = useState<View>(() => histState()?.view ?? HOME);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  useEffect(() => {
+    if (!histState()?.view) history.replaceState({ view: HOME }, "");
+    const onPop = () => {
+      navPending = false;
+      const next = histState()?.view ?? HOME;
+      if (next.name !== "home" && isMissing(dataRef.current, next)) { navBack(); return; } // skip deleted screens
+      if (sameView(viewRef.current, next)) return; // only a sheet closed
+      changeView(() => { setRawView(next); window.scrollTo(0, 0); });
+    };
+    addEventListener("popstate", onPop);
+    return () => removeEventListener("popstate", onPop);
+  }, []);
+
   const game = view.name === "game" ? data.games.find((g) => g.id === view.id) : undefined;
+  const missing = st.ready && isMissing(data, view);
+  useEffect(() => {
+    // The game or player on screen was deleted (on another phone, say): step back to where we came from.
+    if (!missing || navPending) return;
+    if (history.length > 1) navBack();
+    else { history.replaceState({ view: HOME }, ""); setRawView(HOME); }
+  }, [missing]);
+
+  if (!st.ready) return <div className="app"><p className="empty">Loading…</p></div>;
+  const go = (next: View) => {
+    // History changes right away (the screen animation runs later). Leaving from inside
+    // a sheet: the new screen takes the sheet's place in history.
+    if (histState()?.modal) history.replaceState({ view: next }, "");
+    else history.pushState({ view: next }, "");
+    changeView(() => { setRawView(next); window.scrollTo(0, 0); });
+  };
+  const nav: Nav = { openGame: (id) => go({ name: "game", id }), openPlayer: (id) => go({ name: "player", id }) };
   let screen: React.ReactNode;
-  if (view.name === "player" && data.players.some((p) => p.id === view.id))
-    screen = <PlayerProfile st={st} id={view.id} nav={nav} back={() => setView(view.from)} />;
-  else if (game) screen = <GameView data={data} update={update} game={game} nav={nav} back={() => setView({ name: "home" })} />;
+  if (view.name === "player" && !missing) screen = <PlayerProfile st={st} id={view.id} nav={nav} back={goBack} />;
+  else if (game) screen = <GameView data={data} update={update} game={game} nav={nav} back={goBack} />;
   else screen = <Home st={st} update={update} nav={nav} />;
   return <><a className="skip" href="#main">Skip to content</a>{screen}</>;
 }
@@ -114,11 +158,26 @@ function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: readon
 const vars = (v: Record<string, string | number>) => v as CSSVars;
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  const [id] = useState(uid);
+  const mounted = useRef(false);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // An open sheet is a history entry: the phone's back button closes it.
+    mounted.current = true;
+    if (histState()?.modal !== id) history.pushState({ ...(histState() ?? {}), modal: id }, "");
+    const onPop = () => { if (histState()?.modal !== id) close.current(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close.current(); };
+    addEventListener("popstate", onPop);
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      mounted.current = false;
+      removeEventListener("popstate", onPop);
+      removeEventListener("keydown", onKey);
+      // Closed from the UI: drop our entry, unless we're only remounting or a new screen already replaced it.
+      setTimeout(() => { if (!mounted.current && !navPending && histState()?.modal === id) navBack(); }, 0);
+    };
+  }, [id]);
   return (
     <div className="backdrop" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
@@ -392,7 +451,7 @@ function GameView({ data, update, game, nav, back }: { data: Data; update: Updat
       {tab === "rounds" && <button className="fab" onClick={() => setRoundForm("new")}><Roll>+ Round</Roll></button>}
       {roundForm && <RoundForm data={data} update={update} game={game} round={roundForm === "new" ? undefined : roundForm} onClose={() => setRoundForm(null)} />}
       {sharing && <ShareModal data={data} game={game} onClose={() => setSharing(false)} />}
-      {editing && <EditGame update={update} game={game} onClose={() => setEditing(false)} onDelete={back} />}
+      {editing && <EditGame update={update} game={game} onClose={() => setEditing(false)} onDelete={() => navBack(2)} />}
     </div>
   );
 }
