@@ -146,7 +146,7 @@ function PlayerPicker({ data, update, selected, setSelected }:
 function NewGame({ data, update, onClose, onCreated }:
   { data: Data; update: Update; onClose: () => void; onCreated: (id: ID) => void }) {
   const last = [...data.games].sort((a, b) => b.createdAt - a.createdAt)[0];
-  const [name, setName] = useState(new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
+  const [name, setName] = useState(new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }));
   const [mult, setMult] = useState(String(last?.multiplier ?? 10));
   const [sel, setSel] = useState<ID[]>(last ? last.playerIds.filter((id) => !last.inactiveIds.includes(id)) : []);
   const m = Number(mult);
